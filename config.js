@@ -4,5 +4,5 @@
  * 예: "https://mr-note-api.your-name.workers.dev"
  */
 window.MRNOTE_CONFIG = {
-  WORKER_URL: "",
+  WORKER_URL: "https://mr-note-api.minyoungwoo19990718.workers.dev/",
 };

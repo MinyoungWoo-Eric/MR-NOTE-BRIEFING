@@ -529,7 +529,8 @@ async function callTool(env, userText, tool, maxTokens = 2500) {
       method: "POST", signal: AbortSignal.timeout(90000),
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: cfg(env, "ANTHROPIC_MODEL"), max_tokens: maxTokens, system: BASE_RULES,
-        messages: [{ role: "user", content: userText }], tools: [tool], tool_choice: { type: "tool", name: tool.name } }),
+        // 일부 모델은 강제 tool_choice(tool/any)를 지원하지 않아 auto + 지시문으로 도구 호출을 유도
+        messages: [{ role: "user", content: `${userText}\n\n반드시 ${tool.name} 도구를 호출해 결과를 제출하세요. 도구 밖의 글은 쓰지 마세요.` }], tools: [tool], tool_choice: { type: "auto" } }),
     });
   } catch (e) { throw new SourceError(`Claude API 연결 실패: ${e.message || e}`); }
   if (r.status !== 200) throw new SourceError(mask(env, `Claude API 오류 ${r.status}: ${(await r.text()).slice(0, 300)}`));

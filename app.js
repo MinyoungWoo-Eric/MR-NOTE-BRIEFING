@@ -21,6 +21,7 @@ const KIND = { mfds_label: "식약처 허가정보", dur: "식약처 DUR", hira:
 
 const state = { config: null, sel: { product: "", disease: "", module: "" }, briefing: null, busy: false, qa: {}, question: null };
 try { Object.assign(state, JSON.parse(sessionStorage.getItem("mrnote") || "{}"), { config: null, busy: false }); } catch (_) {}
+state.sel.module = state.sel.module || "all";
 const persist = () => { try { sessionStorage.setItem("mrnote", JSON.stringify({ sel: state.sel, briefing: state.briefing, qa: state.qa, question: state.question })); } catch (_) {} };
 
 function toast(msg) {
@@ -64,7 +65,7 @@ const player = {
     this.stop(); this.audio = null; this.mode = null;
     if (!b || !b.script || !b.script.length) return;
     const browser = () => { this.mode = "speechSynthesis" in window ? "browser" : null; this.paint(); };
-    if (b.tts === "google" || b.tts === "openai") {
+    if (b.tts === "google" || b.tts === "openai" || b.tts === "hf") {
       this.mode = "loading"; const id = b.id;
       api("/api/tts", { text: b.script.join(" ") }, true).then((r) => r.blob()).then((blob) => {
         if (!state.briefing || state.briefing.id !== id) return;
@@ -151,7 +152,7 @@ function diseaseOptions() {
   return html;
 }
 function moduleOptions() {
-  return `<option value="" disabled ${state.sel.module ? "" : "selected"}>선택하세요</option>` + state.config.catalog.modules.map((m) =>
+  return state.config.catalog.modules.map((m) =>
     `<option value="${esc(m.id)}" ${state.sel.module === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("");
 }
 function comboHint() {
@@ -165,7 +166,7 @@ function comboHint() {
 function statusChips() {
   const s = state.config.status;
   const chip = (ok, label, title) => `<span class="chip ${ok ? "live" : "off"}" title="${esc(title)}">${esc(label)}</span>`;
-  const tts = { google: "Google TTS", openai: "OpenAI TTS", browser: "브라우저 음성" }[s.tts] || s.tts;
+  const tts = { google: "Google TTS", openai: "OpenAI TTS", hf: "MeloTTS (Hugging Face)", browser: "브라우저 음성" }[s.tts] || s.tts;
   return `<div class="chips" aria-label="연결 상태">
     ${chip(s.llm, `Claude ${s.llm ? "연결" : "미설정"}`, s.llm_model)}
     ${chip(s.data_go_kr, `식약처 API ${s.data_go_kr ? "연결" : "미설정"}`, "data.go.kr 인증키")}

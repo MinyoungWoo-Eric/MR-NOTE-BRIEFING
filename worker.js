@@ -55,6 +55,9 @@ const PRODUCTS = {
 // Label sections: EE 효능효과, UD 용법용량, NB 사용상의 주의사항 (EE is always fetched for the pair check)
 // dur: DUR 품목정보 operations (DUR_OPS), pub: other data.go.kr sources (PUBLIC_SOURCES)
 const MODULES = {
+  all: { name: "전체", label: ["EE", "UD", "NB"], dur: ["병용금기", "노인주의", "용량주의", "임부금기", "특정연령대금기", "투여기간주의", "효능군중복주의"],
+    pub: ["hira_price", "hira_class", "dur_ingr", "mfds_letter", "mfds_maxdose", "mfds_reval", "mfds_trial"],
+    pubmed: "(randomized controlled trial[pt] OR meta-analysis[pt] OR review[pt] OR guideline[pt])", ctgov: true, news: "" },
   info: { name: "질환정보", label: ["EE"], dur: [], pub: ["hira_class", "mfds_maxdose"], pubmed: "review[pt]", ctgov: false, news: "" },
   clinical: { name: "임상 데이터", label: ["EE"], dur: [], pub: ["mfds_trial"], pubmed: "(randomized controlled trial[pt] OR meta-analysis[pt])", ctgov: true, news: "임상" },
   safety: { name: "안전성", label: ["UD", "NB"], dur: ["병용금기", "노인주의", "용량주의", "임부금기", "특정연령대금기", "투여기간주의"],
@@ -67,6 +70,7 @@ const MODULES = {
   early: { name: "조기치료", label: ["EE"], dur: [], pub: ["mfds_trial", "hira_class"], pubmed: "(early treatment OR early intervention)", ctgov: false, news: "" },
 };
 const MODULE_NOTES = {
+  all: "전체 모드는 모든 공공 API를 함께 조회해 시간이 더 걸리고 Claude 사용량도 늘어납니다. 특정 주제만 볼 때는 모듈 유형을 고르세요.",
   price: "상한금액·급여구분은 심평원 약가기준정보 API 조회값입니다. 약가 변동의 확정 내용은 보건복지부 고시 원문으로 확인하세요.",
   early: "조기치료 관련 내용은 홍보성 주장으로 읽힐 수 있어 Medical 검토가 필요합니다.",
 };
@@ -83,7 +87,7 @@ function catalogPayload() {
 const DEFAULTS = {
   ANTHROPIC_MODEL: "claude-sonnet-5-5",
   MFDS_PERMIT_BASE: "https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService08",
-  MFDS_PERMIT_DETAIL_OP: "getDrugPrdtPrmsnDtlInq06",
+  MFDS_PERMIT_DETAIL_OP: "getDrugPrdtPrmsnDtlInq08",
   MFDS_DUR_BASE: "https://apis.data.go.kr/1471000/DURPrdlstInfoService03",
   MFDS_DUR_ELDERLY_OP: "getOdsnAtentInfoList03",
   MFDS_DUR_COMBO_OP: "getUsjntTabooInfoList03",
@@ -97,13 +101,14 @@ const DEFAULTS = {
   OPENAI_TTS_MODEL: "gpt-4o-mini-tts", OPENAI_TTS_VOICE: "alloy",
 };
 const SECRET_NAMES = ["ACCESS_CODE", "ANTHROPIC_API_KEY", "DATA_GO_KR_SERVICE_KEY", "NCBI_API_KEY",
-  "NAVER_CLIENT_SECRET", "GOOGLE_TTS_API_KEY", "OPENAI_API_KEY"];
+  "NAVER_CLIENT_SECRET", "GOOGLE_TTS_API_KEY", "OPENAI_API_KEY", "HF_TTS_SECRET"];
 const cfg = (env, k) => String(env[k] ?? DEFAULTS[k] ?? "").trim();
 
 function ttsProvider(env) {
   let p = cfg(env, "TTS_PROVIDER").toLowerCase();
   if (p === "google" && !cfg(env, "GOOGLE_TTS_API_KEY")) p = "browser";
   if (p === "openai" && !cfg(env, "OPENAI_API_KEY")) p = "browser";
+  if (p === "hf" && !(cfg(env, "HF_TTS_URL") && cfg(env, "HF_TTS_SECRET"))) p = "browser";
   return p;
 }
 function status(env) {
@@ -478,8 +483,8 @@ async function naverNews(env, query) {
   const id = cfg(env, "NAVER_CLIENT_ID"), secret = cfg(env, "NAVER_CLIENT_SECRET");
   if (!id || !secret || !query) return [];
   const q = new URLSearchParams({ query, display: "50", sort: "date" });
-  const r = await cached(`naver:${query}`, 3 * 3600, () => http(`https://openapi.naver.com/v1/search/news.json?${q}`,
-    { headers: { "X-Naver-Client-Id": id, "X-Naver-Client-Secret": secret } }));
+  const r = await cached(`naver:${query}`, 3 * 3600, () => http(`https://naverapihub.apigw.ntruss.com/search/v1/news?${q}`,
+    { headers: { "X-NCP-APIGW-API-KEY-ID": id, "X-NCP-APIGW-API-KEY": secret } })); // NAVER API HUB(네이버 클라우드) 키
   const rows = [];
   for (const it of r.value.items || []) {
     const url = it.originallink || it.link || "";
@@ -852,11 +857,11 @@ async function tts(env, body) {
   if (p === "browser") throw new BadRequest("클라우드 TTS가 설정되지 않았습니다(브라우저 음성 사용).");
   const text = String(body.text || "").trim().slice(0, 3000);
   if (!text) throw new BadRequest("음성으로 만들 문장이 없습니다.");
-  const voice = p === "google" ? cfg(env, "GOOGLE_TTS_VOICE") : `${cfg(env, "OPENAI_TTS_MODEL")}/${cfg(env, "OPENAI_TTS_VOICE")}`;
+  const voice = p === "google" ? cfg(env, "GOOGLE_TTS_VOICE") : p === "hf" ? cfg(env, "HF_TTS_URL") : `${cfg(env, "OPENAI_TTS_MODEL")}/${cfg(env, "OPENAI_TTS_VOICE")}`;
   const ck = new Request(`https://cache.mr-note.invalid/tts/${p}/${hash(voice + text)}`);
   const cache = globalThis.caches && globalThis.caches.default;
-  if (cache) { try { const hit = await cache.match(ck); if (hit) return new Response(hit.body, { headers: { "Content-Type": "audio/mpeg" } }); } catch (_) {} }
-  let bytes;
+  if (cache) { try { const hit = await cache.match(ck); if (hit) return new Response(hit.body, { headers: { "Content-Type": hit.headers.get("Content-Type") || "audio/mpeg" } }); } catch (_) {} }
+  let bytes, type = "audio/mpeg";
   try {
     if (p === "google") {
       const r = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(cfg(env, "GOOGLE_TTS_API_KEY"))}`, {
@@ -865,6 +870,16 @@ async function tts(env, body) {
       });
       if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
       bytes = Uint8Array.from(atob((await r.json()).audioContent), (c) => c.charCodeAt(0));
+    } else if (p === "hf") {
+      // Free CPU Space: a sleeping Space needs a few minutes to wake, so allow a long wait.
+      const r = await fetch(`${cfg(env, "HF_TTS_URL").replace(/\/$/, "")}/tts`, {
+        method: "POST", signal: AbortSignal.timeout(120000),
+        headers: { Authorization: `Bearer ${cfg(env, "HF_TTS_SECRET")}`, "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+      type = r.headers.get("Content-Type") || type;
+      bytes = new Uint8Array(await r.arrayBuffer());
     } else {
       const r = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST", signal: AbortSignal.timeout(60000),
@@ -875,8 +890,8 @@ async function tts(env, body) {
       bytes = new Uint8Array(await r.arrayBuffer());
     }
   } catch (e) { throw new SourceError(mask(env, `TTS 생성 실패(${p}): ${e.message || e}`)); }
-  if (cache) { try { await cache.put(ck, new Response(bytes, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "max-age=604800" } })); } catch (_) {} }
-  return new Response(bytes, { headers: { "Content-Type": "audio/mpeg" } });
+  if (cache) { try { await cache.put(ck, new Response(bytes, { headers: { "Content-Type": type, "Cache-Control": "max-age=604800" } })); } catch (_) {} }
+  return new Response(bytes, { headers: { "Content-Type": type } });
 }
 
 // ───────────────────────────── connection check ─────────────────────────────

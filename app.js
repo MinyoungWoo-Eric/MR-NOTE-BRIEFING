@@ -320,7 +320,7 @@ function resultHtml(b) {
   return `<div class="grid grid-2">
       <div class="span-2 grid">${banners.join("")}</div>
       <div class="span-2">${audio}</div>
-      <section class="card" aria-labelledby="hNews"><div class="card-head"><h3 id="hNews"><span class="section-num">1</span>최근 소식 <span class="meta">(뉴스 기사)</span></h3>${windowChip}</div>${news}${newsMore}</section>
+      <section class="card" aria-labelledby="hNews"><div class="card-head"><h3 id="hNews"><span class="section-num">1</span>최근 소식 <span style="font-size:13px;font-weight:400;color:var(--muted)">(뉴스 기사)</span></h3>${windowChip}</div>${news}${newsMore}</section>
       <section class="card" aria-labelledby="hEv"><div class="card-head"><h3 id="hEv"><span class="section-num">2</span>신규 근거</h3></div>${evid}</section>
       <section class="card span-2" aria-labelledby="hQ"><div class="card-head"><h3 id="hQ"><span class="section-num">3</span>예상 질문</h3>
         <span class="meta">질문을 누르면 근거 기반 Q&amp;A로 이동합니다</span></div>${qs}</section>

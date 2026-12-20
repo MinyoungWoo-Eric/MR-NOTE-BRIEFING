@@ -155,7 +155,7 @@ test("connection check lists every data.go.kr API separately and never leaks key
   const text = await r.text(), rows = JSON.parse(text).rows;
   assert.ok(!text.includes("SECRET"));
   for (const id of ["15054445", "15021027", "15056780", "15059182", "15098095", "15057382", "15090589"]) assert.ok(rows.some((x) => x.name.includes(id)), id);
-  assert.equal(rows.filter((x) => x.name.includes("15059486")).length, 7);
+  assert.equal(rows.filter((x) => x.name.includes("15059486")).length, 8);
   assert.equal(rows.find((x) => x.name.includes("15090589")).ok, false);
 });
 

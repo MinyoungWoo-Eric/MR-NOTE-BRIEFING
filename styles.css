@@ -247,6 +247,12 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; word-break: break-all; }
 .price-wrap { overflow-x: auto; margin-top: 8px; }
 table.price { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 table.price th, table.price td { border: 1px solid var(--border); padding: 6px 8px; text-align: right; white-space: nowrap; }
+
+/* 상한금액 강조 */
+.price-tag { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px;
+  border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font-size: 13px; }
+.price-tag strong { font-size: 18px; font-weight: 700; color: var(--accent); letter-spacing: -0.2px; }
+.price-tag em { font-style: normal; color: var(--muted); }
 table.price th:first-child { text-align: left; }
 table.price thead th { color: var(--muted); font-weight: 600; }
 table.price td small { display: block; color: var(--muted); font-size: 12px; }

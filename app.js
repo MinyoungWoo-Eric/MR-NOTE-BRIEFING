@@ -268,6 +268,21 @@ function resultHtml(b) {
   const windowChip = b.news.length && b.news_window && b.news_window > 7
     ? `<span class="chip saved">검색 기간 확대 · 최근 ${b.news_window}일 기준</span>` : b.news.length ? `<span class="chip">최근 7일</span>` : "";
 
+  const won = (n) => `${Number(n).toLocaleString("ko-KR")}원`;
+  const priceRows = b.price_table || [];
+  const priceBody = priceRows.length ? priceRows.map((r) => `
+      <article class="item">
+        <h4>${esc(r.item)}</h4>
+        <div class="meta"><span><b>상한금액 ${won(r.price)}</b> / ${esc(r.spec)}</span><span class="chip ${r.pay === "급여" ? "green" : ""}">${esc(r.pay || "급여구분 없음")}</span>
+          <span>적용 ${esc(r.since)}~</span>${r.rx ? `<span>${esc(r.rx)}</span>` : ""}${r.subst ? `<span>대체가능: ${esc(r.subst)}</span>` : ""}${r.code ? `<span>보험코드 ${esc(r.code)}</span>` : ""}</div>
+        ${r.costs.length ? `<div class="price-wrap"><table class="price"><thead><tr><th>1일 복용</th>${r.costs[0].days.map((d) => `<th>${d.days}일</th>`).join("")}</tr></thead>
+          <tbody>${r.costs.map((c) => `<tr><th>${c.per_day}정${c.per_day > 1 ? ' <span class="chip yellow">허가 용량 확인</span>' : ""}</th>${c.days.map((d) =>
+            `<td>${won(d.drug)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+          : `<p class="meta">규격이 1정 단위가 아니어서 처방기간별 계산을 생략했습니다.</p>`}
+      </article>`).join("") + `<p class="meta" style="margin-top:8px">${esc(b.price_note)}</p>`
+    : `<p class="empty">현재 적용 중인 약가 정보를 확인하지 못했습니다</p>`;
+  const isPrice = b.ids && b.ids.module === "price";
+
   const relCls = { direct: "green", needs_check: "yellow", possible_off_label: "red" };
   const evid = b.evidence.length ? b.evidence.map((x) => {
     const m = x.meta; const id = x.source_id.startsWith("PUB:") ? m.meta.info_type : x.source_id.replace("PMID:", "PMID ").replace("NCT:", "");
@@ -321,7 +336,8 @@ function resultHtml(b) {
       <div class="span-2 grid">${banners.join("")}</div>
       <div class="span-2">${audio}</div>
       <section class="card" aria-labelledby="hNews"><div class="card-head"><h3 id="hNews"><span class="section-num">1</span>최근 소식 <span style="font-size:13px;font-weight:400;color:var(--muted)">(뉴스 기사)</span></h3>${windowChip}</div>${news}${newsMore}</section>
-      <section class="card" aria-labelledby="hEv"><div class="card-head"><h3 id="hEv"><span class="section-num">2</span>신규 근거</h3></div>${evid}</section>
+      <section class="card" aria-labelledby="hEv"><div class="card-head"><h3 id="hEv"><span class="section-num">2</span>신규 근거${isPrice ? ' <span style="font-size:13px;font-weight:400;color:var(--muted)">(약가 정보)</span>' : ""}</h3></div>${isPrice ? priceBody : evid}</section>
+      ${!isPrice && priceRows.length ? `<section class="card span-2" aria-labelledby="hPrice"><div class="card-head"><h3 id="hPrice">약가 정보</h3></div>${priceBody}</section>` : ""}
       <section class="card span-2" aria-labelledby="hQ"><div class="card-head"><h3 id="hQ"><span class="section-num">3</span>예상 질문</h3>
         <span class="meta">질문을 누르면 근거 기반 Q&amp;A로 이동합니다</span></div>${qs}</section>
       <div class="span-2">${raw}${sources}</div>

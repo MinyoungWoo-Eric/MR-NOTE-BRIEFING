@@ -66,7 +66,7 @@ const MODULES = {
   combo: { name: "병용요법", label: ["EE", "UD", "NB"], dur: ["병용금기", "효능군중복주의", "용량주의"], pub: ["dur_ingr", "mfds_trial", "hira_class"],
     pubmed: "(drug therapy, combination[mh] OR add-on OR combination therapy)", ctgov: true, news: "병용" },
   guideline: { name: "가이드라인", label: ["EE"], dur: [], pub: ["hira_class", "mfds_maxdose"], pubmed: "(guideline[pt] OR practice guideline[pt] OR consensus)", ctgov: false, news: "진료지침" },
-  price: { name: "약가인하", label: [], dur: [], pub: ["hira_price", "hira_class"], pubmed: "", ctgov: false, news: "약가" },
+  price: { name: "약가정보", label: [], dur: [], pub: ["hira_price", "hira_class"], pubmed: "", ctgov: false, news: "약가" },
   early: { name: "조기치료", label: ["EE"], dur: [], pub: ["mfds_trial", "hira_class"], pubmed: "(early treatment OR early intervention)", ctgov: false, news: "" },
 };
 const MODULE_NOTES = {

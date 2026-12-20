@@ -176,6 +176,11 @@ details.script li.now { color: var(--text); font-weight: 500; }
   min-height: 32px; }
 .ext svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
 .empty { color: var(--muted); font-size: 14.5px; padding: 8px 0; }
+details.news-more { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 14px; }
+details.news-more summary { cursor: pointer; min-height: 32px; font-weight: 600; }
+details.news-more ol { margin: 8px 0 0; padding-left: 20px; }
+details.news-more li { padding: 6px 0; }
+details.news-more .meta { margin-top: 2px; }
 .q-btn { width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 56px; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);
   background: var(--surface-2); color: var(--text); font: inherit; font-size: 15px; cursor: pointer;

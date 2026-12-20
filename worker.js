@@ -85,7 +85,7 @@ function catalogPayload() {
 
 // ───────────────────────────── settings ─────────────────────────────
 const DEFAULTS = {
-  ANTHROPIC_MODEL: "claude-sonnet-5-5",
+  ANTHROPIC_MODEL: "claude-haiku-5-5",
   MFDS_PERMIT_BASE: "https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService08",
   MFDS_PERMIT_DETAIL_OP: "getDrugPrdtPrmsnDtlInq08",
   MFDS_DUR_BASE: "https://apis.data.go.kr/1471000/DURPrdlstInfoService03",

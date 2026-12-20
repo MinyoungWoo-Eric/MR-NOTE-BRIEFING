@@ -1,7 +1,7 @@
-// Run: node --test tests/worker.test.mjs   (Node 18+; no install needed). External APIs are mocked.
+// Run: node --test worker.test.mjs   (Node 18+; no install needed). External APIs are mocked.
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../worker/worker.js";
+import worker from "./worker.js";
 
 const PAGES = "https://example.github.io/mr-note-briefing";
 const env = { ACCESS_CODE: "team-code-1", PAGES_URL: PAGES, ANTHROPIC_API_KEY: "sk-ant-SECRET",
@@ -9,7 +9,10 @@ const env = { ACCESS_CODE: "team-code-1", PAGES_URL: PAGES, ANTHROPIC_API_KEY: "
 const doc = (articles) => `<DOC><SECTION title="">${articles.map(([t, p]) =>
   `<ARTICLE title="${t}"><PARAGRAPH tagName="p"><![CDATA[${p}]]></PARAGRAPH></ARTICLE>`).join("")}</SECTION></DOC>`;
 
-let llm = { briefing: null, qa: null }, llmCalls = 0;
+let llm = { briefing: null, qa: null, stop: "end_turn" }, llmCalls = 0;
+const naverItems = Array.from({ length: 14 }, (_, i) => ({ title: `<b>노바스크</b> 기사 ${i + 1}`, description: `요약 ${i + 1}`,
+  originallink: i === 13 ? "https://blog.example.com/x" : `https://www.dailypharm.com/news/${i + 1}`,
+  pubDate: new Date(Date.now() - i * 864e5).toUTCString() }));
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
   const ok = (body, type = "application/json") => new Response(typeof body === "string" ? body : JSON.stringify(body), { status: 200, headers: { "Content-Type": type } });
@@ -34,10 +37,14 @@ globalThis.fetch = async (url, init = {}) => {
     <PubDate><Year>2025</Year></PubDate><PublicationType>Randomized Controlled Trial</PublicationType></PubmedArticle></PubmedArticleSet>`, "text/xml");
   if (u.includes("clinicaltrials.gov")) return ok({ studies: [] });
   if (u.startsWith(PAGES)) return ok([]);
+  if (u.includes("naverapihub.apigw.ntruss.com")) return ok({ items: u.includes(encodeURIComponent("암로디핀")) ? naverItems.slice(0, 2) : naverItems });
   if (u.includes("api.anthropic.com")) {
     llmCalls++;
-    const tool = JSON.parse(init.body).tools[0].name;
-    return ok({ content: [{ type: "tool_use", input: tool === "write_briefing" ? llm.briefing : llm.qa }] });
+    const req = JSON.parse(init.body);
+    assert.ok(!req.tools && req.output_config.format.type === "json_schema");
+    const props = req.output_config.format.schema.properties;
+    const out = props.script ? llm.briefing : props.ok ? { ok: true } : llm.qa;
+    return ok({ stop_reason: llm.stop, content: [{ type: "text", text: llm.stop === "max_tokens" ? JSON.stringify(out).slice(0, 10) : JSON.stringify(out) }] });
   }
   throw new Error("unexpected fetch " + u);
 };
@@ -150,4 +157,26 @@ test("connection check lists every data.go.kr API separately and never leaks key
   for (const id of ["15054445", "15021027", "15056780", "15059182", "15098095", "15057382", "15090589"]) assert.ok(rows.some((x) => x.name.includes(id)), id);
   assert.equal(rows.filter((x) => x.name.includes("15059486")).length, 7);
   assert.equal(rows.find((x) => x.name.includes("15090589")).ok, false);
+});
+
+test("news: card shows 3 newest whitelisted articles without Claude; list holds up to 10", async () => {
+  const e2 = { ...env, NAVER_CLIENT_ID: "id", NAVER_CLIENT_SECRET: "sec" };
+  llm.briefing = { news: [], evidence: [], questions: [], script: [] };
+  const r = await worker.fetch(new Request("https://w.example/api/briefing", { method: "POST",
+    body: JSON.stringify({ product: "norvasc", module: "all" }),
+    headers: { "Content-Type": "application/json", "X-Access-Code": env.ACCESS_CODE, Origin: new URL(PAGES).origin } }), e2);
+  const b = await r.json();
+  assert.equal(r.status, 200);
+  assert.equal(b.news.filter((n) => n.meta.kind === "news").length, 3);
+  assert.equal(b.news.find((n) => n.meta.kind === "news").meta.title, "노바스크 기사 1");
+  assert.equal(b.news_list.length, 10);
+  assert.ok(b.news_list.every((n) => n.url.includes("dailypharm.com")));
+  assert.equal(new Set(b.news_list.map((n) => n.url)).size, 10);
+});
+
+test("a truncated Claude reply is reported as a length problem", async () => {
+  llm.briefing = { news: [], evidence: [], questions: [], script: [] }; llm.stop = "max_tokens";
+  const b = await (await call("/api/briefing", { product: "norvasc", module: "safety" })).json();
+  llm.stop = "end_turn";
+  assert.match(b.llm_error, /max_tokens/);
 });

@@ -553,7 +553,7 @@ const BRIEFING_TOOL = {
     news: arr(obj({ source_id: S, summary: S }, ["source_id", "summary"]), "kind=news 또는 kind=mfds_letter(식약처 안전성서한) 근거별 1~2문장 요약. 관련성이 낮으면 넣지 않는다."),
     evidence: arr(obj({ source_id: S, key_result: S, study_type: S,
       label_relation: { type: "string", enum: ["direct", "needs_check", "possible_off_label"], description: "국내 허가사항과의 관계" } },
-      ["source_id", "key_result", "study_type", "label_relation"]), "kind=pubmed/ctgov/mfds_trial 근거별 핵심 결과 요약(최대 2건). mfds_trial은 승인된 시험 계획일 뿐 결과가 아니다."),
+      ["source_id", "key_result", "study_type", "label_relation"]), "kind=pubmed/ctgov/mfds_trial 근거별 핵심 결과 요약(최대 3건). mfds_trial은 승인된 시험 계획일 뿐 결과가 아니다."),
     questions: arr(obj({ text: S, source_ids: IDS, needs_medical_review: { type: "boolean" } },
       ["text", "source_ids", "needs_medical_review"]), "근거로 답할 수 있는 예상 질문 2~3개"),
     script: arr(obj({ sentence: S, source_ids: IDS }, ["sentence", "source_ids"]),
@@ -615,7 +615,7 @@ function validateBriefing(raw, ev) {
     if (idsOk(s.source_ids, valid) && !foreignIds(s.sentence, valid).length) script.push(String(s.sentence).trim());
     else dropped.push(`script:${String(s.sentence || "").slice(0, 30)}`);
   }
-  return [{ news: news.slice(0, 3), evidence: evid.slice(0, 2), questions: questions.slice(0, 3), script }, dropped];
+  return [{ news: news.slice(0, 3), evidence: evid.slice(0, 3), questions: questions.slice(0, 3), script }, dropped];
 }
 
 function prescreen(question) {

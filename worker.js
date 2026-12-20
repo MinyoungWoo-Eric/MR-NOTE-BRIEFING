@@ -186,6 +186,14 @@ const DOC_FIELDS = { EE: "EE_DOC_DATA", UD: "UD_DOC_DATA", NB: "NB_DOC_DATA" };
 const nedrugUrl = (seq) => `https://nedrug.mfds.go.kr/pbp/CCBBB01/getItemDetail?itemSeq=${encodeURIComponent(seq)}`;
 
 async function mfdsCall(env, base, op, params, keyName = "serviceKey") {
+  try { return await mfdsOnce(env, base, op, params, keyName); } catch (e) {
+    // data.go.kr/HIRA answers "No resources currently available in pool" when its DB pool is busy; one retry usually works.
+    if (!(e instanceof SourceError) || !/ResourceLimit|No resources currently available/.test(e.message)) throw e;
+    await new Promise((res) => setTimeout(res, 1000));
+    return mfdsOnce(env, base, op, params, keyName);
+  }
+}
+async function mfdsOnce(env, base, op, params, keyName) {
   const key = cfg(env, "DATA_GO_KR_SERVICE_KEY");
   if (!key) throw new SourceError("공공데이터포털 인증키(DATA_GO_KR_SERVICE_KEY)가 설정되지 않았습니다.");
   const u = new URL(`${base}/${op}`);
@@ -361,6 +369,34 @@ async function publicSource(env, key, pid) {
   return (await Promise.all(sourceTerms(s, p).map(one))).flat();
 }
 
+// ───────────────────────────── 약가 표 (심평원 약가목록조회) ─────────────────────────────
+// Computed by code, never by Claude: current ceiling price per strength × tablets/day × days.
+const PRICE_PER_DAY = [1, 2, 3], PRICE_DAYS = [30, 60, 90];
+const ymd = (v) => { const m = String(v || "").match(/^(\d{4})(\d{2})(\d{2})$/); return m ? `${m[1]}-${m[2]}-${m[3]}` : String(v || ""); };
+async function priceTable(env, pid, log) {
+  if (!pid) return [];
+  const s = PUBLIC_SOURCES.hira_price, base = cfg(env, "HIRA_PRICE_BASE") || s.base, op = cfg(env, "HIRA_PRICE_OP") || s.op;
+  let r;
+  try {
+    r = await cached(`price:${op}:${pid}`, 86400, async () =>
+      matchProduct(pid, await mfdsCall(env, base, op, { itmNm: PRODUCTS[pid].name_include, numOfRows: 50 }, s.key), "itmNm"));
+  } catch (e) {
+    if (!(e instanceof SourceError)) throw e;
+    log.push({ source: "약가 정보", state: "error", count: 0, message: e.message });
+    return [];
+  }
+  const rows = r.value.filter((it) => it.payTpNm !== "삭제" && Number(it.mxCprc) > 0).map((it) => {
+    const price = Number(it.mxCprc);
+    // Per-day cost only makes sense when the price is for one tablet/capsule.
+    const perUnit = String(it.nomNm || "").trim() === "1" && /^(정|캡슐|C|T)$/.test(String(it.unit || "").trim());
+    return { item: it.itmNm, code: it.mdsCd || "", price, spec: `${it.nomNm || ""}${it.unit || ""}`, since: ymd(it.adtStaDd),
+      pay: it.payTpNm || "", rx: it.spcGnlTpNm || "", subst: it.sbstPsblTpNm || "", maker: it.mnfEntpNm || "", route: it.injcPthNm || "",
+      costs: perUnit ? PRICE_PER_DAY.map((n) => ({ per_day: n, days: PRICE_DAYS.map((d) => ({ days: d, drug: price * n * d })) })) : [] };
+  }).sort((a, b) => a.price - b.price);
+  log.push({ source: "약가 정보", state: r.stale ? "cache" : rows.length ? "live" : "empty", count: rows.length });
+  return rows;
+}
+
 // ───────────────────────────── PubMed + ClinicalTrials.gov ─────────────────────────────
 const EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 const CTGOV = "https://clinicaltrials.gov/api/v2/studies";
@@ -447,6 +483,7 @@ const WHITELIST = {
   "doctorsnews.co.kr": "의협신문", "kpanews.co.kr": "약사공론", "medipana.com": "메디파나뉴스", "pharmnews.com": "팜뉴스",
   "kmedinfo.co.kr": "의학신문", "newsmp.com": "메디팜스투데이", "bosa.co.kr": "보건신문",
 };
+const PRICE_NOTE = "심평원 약가목록조회의 현재 보험 상한금액 × 1일 정수 × 일수로 계산한 약값(조제료 등 제외)입니다. 환자 본인부담금이 아닙니다. 1일 복용 정수는 허가 용법·용량 범위 안에서만 사용하세요.";
 const NEWS_TOP = 3, NEWS_LIST = 10; // 최근 소식 카드 3건, 뉴스 모음 최대 10건
 // Newest first; the window is the smallest one that still holds NEWS_TOP items (or every item).
 function pickNews(rows) {
@@ -792,6 +829,7 @@ async function buildBriefing(env, body) {
   const off = await official(env, pid, m.label, m.dur, m.pub, log);
   const lit = await literature(env, pid, did, mid, log);
   const nwsAll = await news(env, pid, did, mid, log);
+  const price = mid === "price" || mid === "all" ? await priceTable(env, pid, log) : [];
   const nws = nwsAll.slice(0, NEWS_TOP);
   const evidence = [...off.picked, ...lit, ...nws];
   const ev = Object.fromEntries(evidence.map((e) => [e.source_id, e]));
@@ -828,6 +866,7 @@ async function buildBriefing(env, body) {
   const newsLog = log.find((x) => x.source === "뉴스") || {};
   return {
     id: crypto.randomUUID().slice(0, 12), selection: sel, ids, pair, module_note: MODULE_NOTES[mid] || "",
+    price_table: price, price_note: price.length ? PRICE_NOTE : "",
     news: newsCard, news_list: newsList, news_window: newsLog.window_days || null, evidence: card.evidence, questions: card.questions,
     script, tts: ttsProvider(env), llm_error: llmError, sources: log, dropped_count: dropped.length,
     evidence_ids: Object.keys(ev), raw_titles: llmError ? evidence.map((e) => ({ title: e.title, url: e.url, kind: e.kind })) : [],

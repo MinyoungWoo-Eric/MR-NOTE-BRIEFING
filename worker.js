@@ -55,12 +55,12 @@ const PRODUCTS = {
 // Label sections: EE 효능효과, UD 용법용량, NB 사용상의 주의사항 (EE is always fetched for the pair check)
 // dur: DUR 품목정보 operations (DUR_OPS), pub: other data.go.kr sources (PUBLIC_SOURCES)
 const MODULES = {
-  all: { name: "전체", label: ["EE", "UD", "NB"], dur: ["병용금기", "노인주의", "용량주의", "임부금기", "특정연령대금기", "투여기간주의", "효능군중복주의"],
+  all: { name: "전체", label: ["EE", "UD", "NB"], dur: ["병용금기", "노인주의", "용량주의", "임부금기", "특정연령대금기", "투여기간주의", "효능군중복주의", "서방정분할주의"],
     pub: ["hira_price", "hira_class", "dur_ingr", "mfds_letter", "mfds_maxdose", "mfds_reval", "mfds_trial"],
     pubmed: "(randomized controlled trial[pt] OR meta-analysis[pt] OR review[pt] OR guideline[pt])", ctgov: true, news: "" },
   info: { name: "질환정보", label: ["EE"], dur: [], pub: ["hira_class", "mfds_maxdose"], pubmed: "review[pt]", ctgov: false, news: "" },
   clinical: { name: "임상 데이터", label: ["EE"], dur: [], pub: ["mfds_trial"], pubmed: "(randomized controlled trial[pt] OR meta-analysis[pt])", ctgov: true, news: "임상" },
-  safety: { name: "안전성", label: ["UD", "NB"], dur: ["병용금기", "노인주의", "용량주의", "임부금기", "특정연령대금기", "투여기간주의"],
+  safety: { name: "안전성", label: ["UD", "NB"], dur: ["병용금기", "노인주의", "용량주의", "임부금기", "특정연령대금기", "투여기간주의", "서방정분할주의"],
     pub: ["dur_ingr", "mfds_letter", "mfds_maxdose", "mfds_reval"], pubmed: "(safety OR adverse effects[sh])", ctgov: false, news: "안전성" },
   efficacy: { name: "효과", label: ["EE", "UD"], dur: [], pub: ["mfds_trial", "hira_class"], pubmed: "(efficacy OR randomized controlled trial[pt])", ctgov: true, news: "" },
   combo: { name: "병용요법", label: ["EE", "UD", "NB"], dur: ["병용금기", "효능군중복주의", "용량주의"], pub: ["dur_ingr", "mfds_trial", "hira_class"],
@@ -92,11 +92,12 @@ const DEFAULTS = {
   MFDS_DUR_ELDERLY_OP: "getOdsnAtentInfoList03",
   MFDS_DUR_COMBO_OP: "getUsjntTabooInfoList03",
   MFDS_DUR_DOSE_OP: "getCpctyAtentInfoList03",
-  // The four below are not shown on the data.go.kr page (확인 필요); override in Cloudflare if /api/check fails.
+  // Operation names below are confirmed on the data.go.kr 활용신청 상세기능정보 page (DURPrdlstInfoService03).
   MFDS_DUR_PREGNANCY_OP: "getPwnmTabooInfoList03",
   MFDS_DUR_AGE_OP: "getSpcifyAgrdeTabooInfoList03",
   MFDS_DUR_PERIOD_OP: "getMdctnPdAtentInfoList03",
   MFDS_DUR_DUPLICATE_OP: "getEfcyDplctInfoList03",
+  MFDS_DUR_SPLIT_OP: "getSeobangjeongPartitnAtentInfoList03",
   TTS_PROVIDER: "google", GOOGLE_TTS_VOICE: "ko-KR-Neural2-A",
   OPENAI_TTS_MODEL: "gpt-4o-mini-tts", OPENAI_TTS_VOICE: "alloy",
 };
@@ -259,7 +260,8 @@ async function labelSections(env, pid) {
 }
 
 const DUR_OPS = { 노인주의: "MFDS_DUR_ELDERLY_OP", 병용금기: "MFDS_DUR_COMBO_OP", 용량주의: "MFDS_DUR_DOSE_OP",
-  임부금기: "MFDS_DUR_PREGNANCY_OP", 특정연령대금기: "MFDS_DUR_AGE_OP", 투여기간주의: "MFDS_DUR_PERIOD_OP", 효능군중복주의: "MFDS_DUR_DUPLICATE_OP" };
+  임부금기: "MFDS_DUR_PREGNANCY_OP", 특정연령대금기: "MFDS_DUR_AGE_OP", 투여기간주의: "MFDS_DUR_PERIOD_OP", 효능군중복주의: "MFDS_DUR_DUPLICATE_OP",
+  서방정분할주의: "MFDS_DUR_SPLIT_OP" };
 const DUR_BASE = ["노인주의", "병용금기", "용량주의"]; // Q&A always checks these
 async function dur(env, pid, labels = DUR_BASE) {
   const p = PRODUCTS[pid];

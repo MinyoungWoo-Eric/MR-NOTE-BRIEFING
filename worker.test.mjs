@@ -24,7 +24,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.includes("dgamtCrtrInfoService1.2")) return ok(`<response><header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header><body><items>
     <item><itmNm>노바스크정5밀리그램(암로디핀베실산염)</itmNm><mnfEntpNm>비아트리스코리아</mnfEntpNm><mxCprc>500</mxCprc><adtStaDd>20250101</adtStaDd></item>
     <item><itmNm>리피토플러스정10/10밀리그램</itmNm><mxCprc>900</mxCprc></item>
-    <item><itmNm>리피토정10밀리그램</itmNm><mxCprc>700</mxCprc></item>
+    <item><itmNm>리피토정10밀리그램</itmNm><mxCprc>700</mxCprc><nomNm>1</nomNm><unit>정</unit><payTpNm>급여</payTpNm><adtStaDd>20250101</adtStaDd></item>
+    <item><itmNm>리피토정40밀리그램</itmNm><mxCprc>0</mxCprc><payTpNm>삭제</payTpNm></item>
     <item><itmNm>무관한정</itmNm><mxCprc>1</mxCprc></item></items></body></response>`, "text/xml");
   if (u.includes("DrugSafeLetterService02")) return ok({ header: { resultCode: "00" }, body: { items: [
     { TITLE: "의약품 정보 서한 배포 알림[암로디핀 함유 제제]", PBANC_YMD: "2026-11-02", SMRY: "암로디핀 함유 제제 사용상의 주의사항 변경 안내" }] } });
@@ -179,4 +180,14 @@ test("a truncated Claude reply is reported as a length problem", async () => {
   const b = await (await call("/api/briefing", { product: "norvasc", module: "safety" })).json();
   llm.stop = "end_turn";
   assert.match(b.llm_error, /max_tokens/);
+});
+
+test("price table: current rows only, cost = price × tablets/day × days, no copay", async () => {
+  llm.briefing = { news: [], evidence: [], questions: [], script: [] };
+  const b = await (await call("/api/briefing", { product: "lipitor", module: "price" })).json();
+  assert.equal(b.price_table.length, 1); // 리피토플러스·삭제 행 제외
+  const r = b.price_table[0];
+  assert.equal(r.price, 700); assert.equal(r.since, "2025-01-01");
+  assert.deepEqual(r.costs[1].days[2], { days: 90, drug: 126000 });
+  assert.ok(b.price_note.includes("본인부담금이 아닙니다"));
 });

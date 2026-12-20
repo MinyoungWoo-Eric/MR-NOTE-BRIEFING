@@ -442,8 +442,17 @@ const WHITELIST = {
   "mfds.go.kr": "식품의약품안전처", "hira.or.kr": "건강보험심사평가원", "mohw.go.kr": "보건복지부", "korea.kr": "정책브리핑",
   "dailypharm.com": "데일리팜", "medigatenews.com": "메디게이트뉴스", "medicaltimes.com": "메디칼타임즈",
   "docdocdoc.co.kr": "청년의사", "yakup.com": "약업신문", "hitnews.co.kr": "히트뉴스", "monews.co.kr": "메디칼업저버",
-  "doctorsnews.co.kr": "의협신문", "kpanews.co.kr": "약사공론",
+  "doctorsnews.co.kr": "의협신문", "kpanews.co.kr": "약사공론", "medipana.com": "메디파나뉴스", "pharmnews.com": "팜뉴스",
+  "kmedinfo.co.kr": "의학신문", "newsmp.com": "메디팜스투데이", "bosa.co.kr": "보건신문",
 };
+const NEWS_TOP = 3, NEWS_LIST = 10; // 최근 소식 카드 3건, 뉴스 모음 최대 10건
+// Newest first; the window is the smallest one that still holds NEWS_TOP items (or every item).
+function pickNews(rows) {
+  const list = rows.filter(([age]) => Number.isFinite(age) && age <= WINDOWS[WINDOWS.length - 1]).sort((x, y) => x[0] - y[0]).slice(0, NEWS_LIST);
+  const need = Math.min(NEWS_TOP, list.length);
+  const w = WINDOWS.find((d) => list.filter(([age]) => age <= d).length >= need) || WINDOWS[WINDOWS.length - 1];
+  return { list, w };
+}
 const WINDOWS = [7, 30, 90];
 function sourceName(url) {
   let host = "";
@@ -461,7 +470,8 @@ async function newsSnapshot(env, products, diseases, module) {
   const base = cfg(env, "PAGES_URL").replace(/\/$/, "");
   if (!base) return [];
   let rows;
-  try { rows = (await cached("news:snapshot", 600, () => http(`${base}/data/news_snapshot.json`))).value; } catch (_) { return []; }
+  // The repo may keep the file under data/ or at the root.
+  try { rows = (await cached("news:snapshot", 600, () => http(`${base}/data/news_snapshot.json`).catch(() => http(`${base}/news_snapshot.json`)))).value; } catch (_) { return []; }
   const picked = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     const t = r.tags || {};
@@ -471,37 +481,34 @@ async function newsSnapshot(env, products, diseases, module) {
     const age = daysAgo(r.published);
     if (Number.isFinite(age)) picked.push([age, r]);
   }
-  for (const w of WINDOWS) {
-    const hits = picked.filter(([age]) => age <= w);
-    if (hits.length) return hits.slice(0, 3).map(([, r]) => newsEv(r.title, r.url, r.published, r.source || "",
-      r.summary || "", r.info_type || "뉴스", "snapshot", w));
-  }
-  return [];
+  const { list, w } = pickNews(picked);
+  return list.map(([, r]) => newsEv(r.title, r.url, r.published, r.source || "", r.summary || "", r.info_type || "뉴스", "snapshot", w));
 }
 
-async function naverNews(env, query) {
+async function naverNews(env, queries) {
   const id = cfg(env, "NAVER_CLIENT_ID"), secret = cfg(env, "NAVER_CLIENT_SECRET");
-  if (!id || !secret || !query) return [];
-  const q = new URLSearchParams({ query, display: "50", sort: "date" });
-  const r = await cached(`naver:${query}`, 3 * 3600, () => http(`https://naverapihub.apigw.ntruss.com/search/v1/news?${q}`,
-    { headers: { "X-NCP-APIGW-API-KEY-ID": id, "X-NCP-APIGW-API-KEY": secret } })); // NAVER API HUB(네이버 클라우드) 키
-  const rows = [];
-  for (const it of r.value.items || []) {
-    const url = it.originallink || it.link || "";
-    const src = sourceName(url);
-    const ts = Date.parse(it.pubDate || "");
-    if (!src || !Number.isFinite(ts)) continue;
-    rows.push([Math.floor((Date.now() - ts) / 864e5), new Date(ts + 9 * 3600e3).toISOString().slice(0, 10), url, src, it]);
+  queries = [...new Set(queries.filter(Boolean))];
+  if (!id || !secret || !queries.length) return [];
+  const rows = [], seen = new Set();
+  for (const query of queries) {
+    const q = new URLSearchParams({ query, display: "100", sort: "date" });
+    const r = await cached(`naver:${query}`, 3 * 3600, () => http(`https://naverapihub.apigw.ntruss.com/search/v1/news?${q}`,
+      { headers: { "X-NCP-APIGW-API-KEY-ID": id, "X-NCP-APIGW-API-KEY": secret } })); // NAVER API HUB(네이버 클라우드) 키
+    for (const it of r.value.items || []) {
+      const url = it.originallink || it.link || "";
+      const src = sourceName(url);
+      const ts = Date.parse(it.pubDate || "");
+      if (!src || !Number.isFinite(ts) || seen.has(url)) continue;
+      seen.add(url);
+      rows.push([Math.floor((Date.now() - ts) / 864e5), new Date(ts + 9 * 3600e3).toISOString().slice(0, 10), url, src, it]);
+    }
   }
-  for (const w of WINDOWS) {
-    const hits = rows.filter((x) => x[0] <= w);
-    if (hits.length) return hits.slice(0, 3).map(([, d, url, src, it]) => newsEv(decode(it.title), url, d, src, decode(it.description || ""), "뉴스", "live", w));
-  }
-  return [];
+  const { list, w } = pickNews(rows);
+  return list.map(([, d, url, src, it]) => newsEv(decode(it.title), url, d, src, decode(it.description || ""), "뉴스", "live", w));
 }
 
 async function recentNews(env, query, products, diseases, module) {
-  const live = await naverNews(env, query);
+  const live = await naverNews(env, Array.isArray(query) ? query : [query]);
   return live.length ? live : newsSnapshot(env, products, diseases, module);
 }
 
@@ -525,23 +532,36 @@ function formatEvidence(items) {
   return `<untrusted_evidence>\n${rows.join("\n")}\n</untrusted_evidence>`;
 }
 
-async function callTool(env, userText, tool, maxTokens = 2500) {
+// Structured outputs instead of tool_use: forced tool_choice is rejected by some models (400) and
+// tool_choice "auto" lets a model answer without the tool. A JSON schema output works on every model.
+const strictSchema = (x) => {
+  if (Array.isArray(x)) return x.map(strictSchema);
+  if (!x || typeof x !== "object") return x;
+  const o = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, strictSchema(v)]));
+  if (o.type === "object") o.additionalProperties = false;
+  return o;
+};
+async function callTool(env, userText, tool, maxTokens = 8000) {
   const key = cfg(env, "ANTHROPIC_API_KEY");
   if (!key) throw new SourceError("Claude API Key(ANTHROPIC_API_KEY)가 설정되지 않았습니다.");
   let r;
   try {
     r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST", signal: AbortSignal.timeout(90000),
+      method: "POST", signal: AbortSignal.timeout(110000),
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: cfg(env, "ANTHROPIC_MODEL"), max_tokens: maxTokens, system: BASE_RULES,
-        // 일부 모델은 강제 tool_choice(tool/any)를 지원하지 않아 auto + 지시문으로 도구 호출을 유도
-        messages: [{ role: "user", content: `${userText}\n\n반드시 ${tool.name} 도구를 호출해 결과를 제출하세요. 도구 밖의 글은 쓰지 마세요.` }], tools: [tool], tool_choice: { type: "auto" } }),
+        messages: [{ role: "user", content: `${userText}\n\n과제: ${tool.description} 지정된 JSON 형식으로만 답하세요.` }],
+        output_config: { format: { type: "json_schema", schema: strictSchema(tool.input_schema) } } }),
     });
   } catch (e) { throw new SourceError(`Claude API 연결 실패: ${e.message || e}`); }
   if (r.status !== 200) throw new SourceError(mask(env, `Claude API 오류 ${r.status}: ${(await r.text()).slice(0, 300)}`));
-  const block = ((await r.json()).content || []).find((b) => b.type === "tool_use");
-  if (!block) throw new SourceError("Claude 응답에 구조화된 결과가 없습니다.");
-  return block.input || {};
+  const data = await r.json();
+  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+  if (data.stop_reason === "max_tokens") throw new SourceError(`Claude 응답이 길이 한도(max_tokens ${maxTokens})에서 잘렸습니다. 모듈 유형을 좁히거나 한도를 늘리세요.`);
+  if (data.stop_reason === "refusal") throw new SourceError("Claude가 이 요청에 대한 응답을 거절했습니다(stop_reason=refusal).");
+  try { return JSON.parse(text); } catch (_) {
+    throw new SourceError(`Claude 응답을 JSON으로 읽지 못했습니다(stop_reason=${data.stop_reason || "?"}, 앞부분: ${text.slice(0, 80) || "없음"}).`);
+  }
 }
 
 const arr = (items, description) => ({ type: "array", description, items });
@@ -737,8 +757,10 @@ async function literature(env, pid, did, mid, log) {
 }
 
 async function news(env, pid, did, mid, log) {
-  const subject = pid ? PRODUCTS[pid].name : did ? DISEASES[did].name : "";
-  const query = `${subject} ${MODULES[mid].news}`.trim();
+  // Product name and its first Korean ingredient (e.g. 노바스크 / 암로디핀), or the disease name.
+  const kw = MODULES[mid].news;
+  const subjects = pid ? [PRODUCTS[pid].name, PRODUCTS[pid].ingredient_ko.split(" + ")[0]] : did ? [DISEASES[did].name] : [];
+  const query = subjects.map((x) => `${x} ${kw}`.trim());
   let items = [];
   try { items = await recentNews(env, query, pid ? [pid] : [], did ? [did] : [], mid); } catch (e) {
     if (!(e instanceof SourceError)) throw e;
@@ -767,7 +789,8 @@ async function buildBriefing(env, body) {
   const log = [];
   const off = await official(env, pid, m.label, m.dur, m.pub, log);
   const lit = await literature(env, pid, did, mid, log);
-  const nws = await news(env, pid, did, mid, log);
+  const nwsAll = await news(env, pid, did, mid, log);
+  const nws = nwsAll.slice(0, NEWS_TOP);
   const evidence = [...off.picked, ...lit, ...nws];
   const ev = Object.fromEntries(evidence.map((e) => [e.source_id, e]));
   const pair = pairStatus(pid, did, off.labels);
@@ -792,11 +815,18 @@ async function buildBriefing(env, body) {
     x.meta = publicEv(ev[x.source_id]);
   }
   for (const x of card.news) x.meta = publicEv(ev[x.source_id]);
+  // The news card does not depend on Claude: the top 3 articles always show, with the AI summary when there is one.
+  const aiNews = new Map(card.news.map((x) => [x.source_id, x]));
+  const newsCard = [...card.news.filter((x) => x.meta.kind !== "news"),
+    ...nws.map((e) => aiNews.get(e.source_id) ? { ...aiNews.get(e.source_id), ai: true }
+      : { source_id: e.source_id, summary: String(e.text || "").slice(0, 200), meta: publicEv(e), ai: false })];
+  const newsList = nwsAll.map((e) => ({ source_id: e.source_id, title: e.title, url: e.url, published: e.published,
+    source: e.meta.source, origin: e.origin, summary: String(e.text || "").slice(0, 160) }));
   const script = card.script.length ? [INTRO, `선택한 주제는 ${sel.disease}, ${sel.product}, ${sel.module}입니다.`, ...card.script, OUTRO] : [];
   const newsLog = log.find((x) => x.source === "뉴스") || {};
   return {
     id: crypto.randomUUID().slice(0, 12), selection: sel, ids, pair, module_note: MODULE_NOTES[mid] || "",
-    news: card.news, news_window: newsLog.window_days || null, evidence: card.evidence, questions: card.questions,
+    news: newsCard, news_list: newsList, news_window: newsLog.window_days || null, evidence: card.evidence, questions: card.questions,
     script, tts: ttsProvider(env), llm_error: llmError, sources: log, dropped_count: dropped.length,
     evidence_ids: Object.keys(ev), raw_titles: llmError ? evidence.map((e) => ({ title: e.title, url: e.url, kind: e.kind })) : [],
     created_at: today(),
@@ -844,7 +874,7 @@ async function answer(env, body) {
     + "인용(quote)은 근거 원문에서 글자 그대로 복사하세요. 근거로 답할 수 없으면 answerable=false.\n\n"
     + formatEvidence(Object.values(evidence));
   let raw;
-  try { raw = await callTool(env, prompt, QA_TOOL, 2000); } catch (e) {
+  try { raw = await callTool(env, prompt, QA_TOOL, 4000); } catch (e) {
     if (!(e instanceof SourceError)) throw e;
     return { ...base, pair, level: "red", reason: `답변을 생성하지 않았습니다: ${e.message}`, claims: [], citations: [], sources: log };
   }
@@ -931,7 +961,7 @@ async function check(env, prefetch) {
   if (st.naver_news) { try { const n = await naverNews(env, "고혈압"); add(true, "네이버 뉴스", `화이트리스트 매체 ${n.length}건`); } catch (e) { add(false, "네이버 뉴스", e.message); } }
   else add(true, "뉴스", "네이버 키 없음 → data/news_snapshot.json 사용");
   try {
-    const out = await callTool(env, "연결 확인입니다. ok=true로 답하세요.", { name: "ping", description: "연결 확인", input_schema: obj({ ok: { type: "boolean" } }, ["ok"]) }, 50);
+    const out = await callTool(env, "연결 확인입니다. ok=true로 답하세요.", { name: "ping", description: "연결 확인", input_schema: obj({ ok: { type: "boolean" } }, ["ok"]) }, 1000);
     add(!!out.ok, "Claude API", `모델 ${cfg(env, "ANTHROPIC_MODEL")} 응답 정상`);
   } catch (e) { add(false, "Claude API", e.message); }
   add(true, "TTS", st.tts === "browser" ? "브라우저 음성 사용(클라우드 TTS 키 없음)" : `${st.tts} 사용 (음성은 브리핑 생성 시 확인)`);

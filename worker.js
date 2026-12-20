@@ -159,18 +159,24 @@ async function http(url, init = {}, as = "json") {
 // shortcut: the Cache API is per data center and only guaranteed on a custom domain, so on
 // workers.dev this degrades to the per-isolate memory map. Use KV if a durable fallback is needed.
 const mem = new Map();
+// Cache API calls count toward the Worker's 50-subrequest limit (free plan), same as fetch.
+// A 전체 briefing makes ~23 fetches; capping Cache API calls keeps the total under 50.
+// shortcut: per-isolate counter reset per request; two concurrent requests in one isolate share it. Fine at internal-tool traffic.
+const CACHE_OPS_MAX = 14;
+let cacheOps = 0;
+const cacheFor = () => (cacheOps < CACHE_OPS_MAX && globalThis.caches && globalThis.caches.default) || null;
 async function cached(key, maxAgeS, load) {
   const now = Date.now();
   const ck = new Request("https://cache.mr-note.invalid/" + encodeURIComponent(key));
-  const cache = globalThis.caches && globalThis.caches.default;
+  let cache = cacheFor();
   let hit = mem.get(key);
-  if (!hit && cache) { try { const r = await cache.match(ck); if (r) hit = await r.json(); } catch (_) {} }
+  if (!hit && cache) { cacheOps++; try { const r = await cache.match(ck); if (r) hit = await r.json(); } catch (_) {} }
   if (hit && now - hit.at < maxAgeS * 1000) return { value: hit.value, stale: false };
   try {
     const entry = { value: await load(), at: now };
     if (mem.size > 300) mem.clear();
     mem.set(key, entry);
-    if (cache) { try { await cache.put(ck, new Response(JSON.stringify(entry), { headers: { "Cache-Control": "max-age=604800" } })); } catch (_) {} }
+    if ((cache = cacheFor())) { cacheOps++; try { await cache.put(ck, new Response(JSON.stringify(entry), { headers: { "Cache-Control": "max-age=604800" } })); } catch (_) {} }
     return { value: entry.value, stale: false };
   } catch (e) {
     if (hit) return { value: hit.value, stale: true };
@@ -1056,6 +1062,7 @@ async function route(request, env) {
 
 export default {
   async fetch(request, env) {
+    cacheOps = 0;
     let res;
     try {
       res = await route(request, env);

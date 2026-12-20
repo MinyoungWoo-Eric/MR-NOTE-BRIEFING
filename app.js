@@ -273,7 +273,7 @@ function resultHtml(b) {
   const priceBody = priceRows.length ? priceRows.map((r) => `
       <article class="item">
         <h4>${esc(r.item)}</h4>
-        <div class="meta"><span><b>상한금액 ${won(r.price)}</b> / ${esc(r.spec)}</span><span class="chip ${r.pay === "급여" ? "green" : ""}">${esc(r.pay || "급여구분 없음")}</span>
+        <div class="meta"><span class="price-tag">상한금액 <strong>${won(r.price)}</strong><em>/ ${esc(r.spec)}</em></span><span class="chip ${r.pay === "급여" ? "green" : ""}">${esc(r.pay || "급여구분 없음")}</span>
           <span>적용 ${esc(r.since)}~</span>${r.rx ? `<span>${esc(r.rx)}</span>` : ""}${r.subst ? `<span>대체가능: ${esc(r.subst)}</span>` : ""}${r.code ? `<span>보험코드 ${esc(r.code)}</span>` : ""}</div>
         ${r.costs.length ? `<div class="price-wrap"><table class="price"><thead><tr><th>1일 복용</th>${r.costs[0].days.map((d) => `<th>${d.days}일</th>`).join("")}</tr></thead>
           <tbody>${r.costs.map((c) => `<tr><th>${c.per_day}정${c.per_day > 1 ? ' <span class="chip yellow">허가 용량 확인</span>' : ""}</th>${c.days.map((d) =>

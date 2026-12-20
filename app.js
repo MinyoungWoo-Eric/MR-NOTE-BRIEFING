@@ -258,9 +258,14 @@ function resultHtml(b) {
         <h4>${esc(n.meta.title)}</h4>
         <p>${esc(n.summary)}</p>
         <div class="meta"><span>${esc(n.meta.published)}</span><span>${esc(n.meta.meta.source)}</span>
-          <span class="chip">${esc(n.meta.meta.info_type || "뉴스")}</span>${originChip(n.meta)}
+          <span class="chip">${esc(n.meta.meta.info_type || "뉴스")}</span>${n.ai === false ? '<span class="chip">기사 요약문</span>' : ""}${originChip(n.meta)}
           <a class="ext" href="${esc(safeUrl(n.meta.url))}" target="_blank" rel="noopener noreferrer">원문 ${ICON.ext}</a></div>
       </article>`).join("") : `<p class="empty">선택한 조건에 해당하는 최근 소식을 확인하지 못했습니다</p>`;
+  const list = b.news_list || [];
+  const newsMore = list.length ? `<details class="news-more"><summary>뉴스 모음 보기 · 최근 ${list.length}건</summary>
+      <ol>${list.map((n) => `<li><a class="ext" href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer">${esc(n.title)} ${ICON.ext}</a>
+        <div class="meta"><span>${esc(n.published)}</span><span>${esc(n.source)}</span></div></li>`).join("")}</ol>
+      <p class="meta">화이트리스트 의약 전문 매체 기사만, 최신순으로 표시합니다. 내용은 원문에서 확인하세요.</p></details>` : "";
   const windowChip = b.news.length && b.news_window && b.news_window > 7
     ? `<span class="chip saved">검색 기간 확대 · 최근 ${b.news_window}일 기준</span>` : b.news.length ? `<span class="chip">최근 7일</span>` : "";
 
@@ -316,7 +321,7 @@ function resultHtml(b) {
   return `<div class="grid grid-2">
       <div class="span-2 grid">${banners.join("")}</div>
       <div class="span-2">${audio}</div>
-      <section class="card" aria-labelledby="hNews"><div class="card-head"><h3 id="hNews"><span class="section-num">1</span>최근 소식</h3>${windowChip}</div>${news}</section>
+      <section class="card" aria-labelledby="hNews"><div class="card-head"><h3 id="hNews"><span class="section-num">1</span>최근 소식</h3>${windowChip}</div>${news}${newsMore}</section>
       <section class="card" aria-labelledby="hEv"><div class="card-head"><h3 id="hEv"><span class="section-num">2</span>신규 근거</h3></div>${evid}</section>
       <section class="card span-2" aria-labelledby="hQ"><div class="card-head"><h3 id="hQ"><span class="section-num">3</span>예상 질문</h3>
         <span class="meta">질문을 누르면 근거 기반 Q&amp;A로 이동합니다</span></div>${qs}</section>

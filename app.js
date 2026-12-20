@@ -168,8 +168,7 @@ function statusChips() {
   const chip = (ok, label, title) => `<span class="chip ${ok ? "live" : "off"}" title="${esc(title)}">${esc(label)}</span>`;
   const tts = { google: "Google TTS", openai: "OpenAI TTS", hf: "MeloTTS (Hugging Face)", browser: "브라우저 음성" }[s.tts] || s.tts;
   return `<div class="chips" aria-label="연결 상태">
-    ${chip(s.llm, `Claude ${s.llm ? "연결" : "미설정"}`, s.llm_model)}
-    ${chip(s.data_go_kr, `식약처 API ${s.data_go_kr ? "연결" : "미설정"}`, "data.go.kr 인증키")}
+    ${chip(s.data_go_kr, `식약처·심평원 API ${s.data_go_kr ? "연결" : "미설정"}`, "data.go.kr 인증키")}
     <span class="chip live">PubMed · CT.gov</span>
     ${chip(true, s.naver_news ? "뉴스 API" : "뉴스 사전 저장분", "")}
     ${chip(s.tts !== "browser", tts, "")}

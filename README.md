@@ -205,7 +205,10 @@ Google TTS 대신 쓰는 무료 방법입니다. 모델은 [myshell-ai/MeloTTS-K
 5. Application 목록에서 **인증 정보**를 눌러 Client ID → `NAVER_CLIENT_ID`(Text), Client Secret → `NAVER_CLIENT_SECRET`(**Secret**)에 넣고 Deploy합니다.
 6. 화면의 **연결 점검**에서 "네이버 뉴스" 줄이 `OK`인지 확인합니다.
 
-결과는 `worker/worker.js`의 `WHITELIST`(식약처·심평원·복지부·주요 의약 전문지)만 표시합니다. 키가 없으면 `data/news_snapshot.json`만 사용합니다.
+결과는 `worker.js`의 `WHITELIST`(식약처·심평원·복지부·주요 의약 전문지)만 표시합니다. 제품을 고르면 **제품명**과 **성분명**(예: 노바스크, 암로디핀) 두 검색어로 찾아 합칩니다. 키가 없으면 `news_snapshot.json`만 사용합니다.
+
+- **최근 소식 카드**: 최신 3건을 항상 보여 줍니다. Claude 요약이 있으면 그 문장을, 없으면 기사 요약문(`기사 요약문` 칩)을 씁니다.
+- **뉴스 모음**: 카드 아래 "뉴스 모음 보기"를 펼치면 최근 90일 안의 기사를 최신순으로 최대 10건 보여 줍니다. 건수는 `worker.js`의 `NEWS_TOP`, `NEWS_LIST`로 바꿉니다.
 
 ---
 
@@ -245,7 +248,7 @@ Google TTS 대신 쓰는 무료 방법입니다. 모델은 [myshell-ai/MeloTTS-K
 - 모듈 유형: **병용요법**을 새로 추가했습니다(스타틴 병용 맥락. 허가정보 상호작용·DUR 병용금기·병용 임상 근거 조회).
 - 국내 품목허가 보고서상 신청인은 **알보젠코리아(주)**, 허가일은 2025-05-22입니다. 사내 판매·판촉 계약 관계는 확인 후 사용하세요.
 
-## 최근 소식 사전 저장분 (`data/news_snapshot.json`)
+## 최근 소식 사전 저장분 (`news_snapshot.json` 또는 `data/news_snapshot.json`)
 
 공식 공지나 신뢰 매체 기사 중 시연에 쓸 항목을 **직접 확인한 뒤** 추가합니다. 본문은 넣지 말고 제목·링크·직접 쓴 요약만 넣습니다.
 
@@ -277,7 +280,7 @@ Google TTS 대신 쓰는 무료 방법입니다. 모델은 [myshell-ai/MeloTTS-K
 | 인용 | Worker 코드 | Q&A 인용문이 원문에 글자 그대로 있어야 인정 |
 | 분류 | Worker 코드 | Green = 제품명으로 찾은 공식 자료(허가정보·DUR 품목·약가·재평가) 원문 인용이 검증됨 · Yellow = 성분 기준 공공 자료, 논문·임상시험 · Red = 허가 외·우월성 비교 질문 또는 검증된 근거 없음 |
 
-검증 규칙 테스트(선택, Node.js 18 이상): `node --test tests/worker.test.mjs`
+검증 규칙 테스트(선택, Node.js 18 이상): `node --test worker.test.mjs` (모든 파일을 저장소 맨 위에 두는 구조 기준)
 
 ## 알아 둘 제약
 

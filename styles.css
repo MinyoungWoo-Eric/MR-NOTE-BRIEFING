@@ -242,3 +242,11 @@ dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; word-break: break-all; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 약가 표 */
+.price-wrap { overflow-x: auto; margin-top: 8px; }
+table.price { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.price th, table.price td { border: 1px solid var(--border); padding: 6px 8px; text-align: right; white-space: nowrap; }
+table.price th:first-child { text-align: left; }
+table.price thead th { color: var(--muted); font-weight: 600; }
+table.price td small { display: block; color: var(--muted); font-size: 12px; }

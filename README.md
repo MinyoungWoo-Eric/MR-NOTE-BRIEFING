@@ -1,6 +1,6 @@
-# MR Note Enhancement PoC — AI Briefing Card (TTS) & Evidence-Based Q&A
+# MR Note Enhancement PoC — AI Briefing Card & Evidence-Based Q&A
 
-공개 의료·의약품 정보만 사용하는 **독립 MR 준비 도구** 프로토타입입니다.
+공개 의료·의약품 정보만 사용하는 **MR 준비 도구** 프로토타입입니다.
 화면은 **GitHub Pages**(공개 URL)에서, API 키가 필요한 처리는 **Cloudflare Worker**에서 실행합니다.
 
 ```
@@ -43,7 +43,7 @@
 1. 받은 zip 파일을 풉니다. 아래 파일과 폴더가 보여야 합니다.
    ```
    index.html  styles.css  app.js  config.js  README.md
-   data/news_snapshot.json   worker/worker.js   tests/worker.test.mjs
+   news_snapshot.json   worker.js   worker.test.mjs
    ```
 2. 새 저장소 화면의 **"uploading an existing file"** 링크를 누릅니다. 저장소가 이미 있다면 **Add file → Upload files**를 누릅니다.
 3. 위 **파일과 폴더를 모두 선택해 드래그**합니다. 폴더 자체가 아니라 그 안의 내용을 끌어다 놓아야 `index.html`이 저장소 맨 위에 놓입니다.
@@ -65,7 +65,7 @@
 1. https://dash.cloudflare.com 에 가입하고 이메일 인증을 마칩니다.
 2. 왼쪽 메뉴 **Workers & Pages → Create application**을 누르고 **Hello World** 템플릿으로 Worker를 만듭니다.
    이름은 `mr-note-api`로 하고 **Deploy**를 누릅니다.
-3. 배포가 끝나면 **Edit code**를 누릅니다. 편집기의 기존 코드를 **모두 지우고**, 저장소의 `worker/worker.js` 내용을 **전부 복사해 붙여 넣은 뒤** **Deploy**를 누릅니다.
+3. 배포가 끝나면 **Edit code**를 누릅니다. 편집기의 기존 코드를 **모두 지우고**, 저장소의 `worker.js` 내용을 **전부 복사해 붙여 넣은 뒤** **Deploy**를 누릅니다.
 4. Worker 주소를 복사해 둡니다: **`https://mr-note-api.<계정 서브도메인>.workers.dev`**
    첫 Worker를 만들 때 서브도메인 이름을 정하라는 화면이 나올 수 있습니다.
 
@@ -82,18 +82,14 @@ Cloudflare 화면 개편에 따라 버튼 이름이 조금 다를 수 있습니�
 | `ACCESS_CODE` | **Secret** | 팀 접근 코드. 12자 이상, 추측하기 어렵게 직접 정함 | **필수** |
 | `ANTHROPIC_API_KEY` | **Secret** | Claude API 키 `sk-ant-…` (부록 A-1) | **필수** |
 | `DATA_GO_KR_SERVICE_KEY` | **Secret** | 공공데이터포털 일반 인증키(Decoding) (부록 A-2) | **필수 (Green 근거)** |
-| `GOOGLE_TTS_API_KEY` | **Secret** | Google Cloud TTS 키 (부록 A-3) | 권장 |
-| `ANTHROPIC_MODEL` | Text | 기본 `claude-sonnet-5-5`. 비용을 줄이려면 `claude-haiku-5-5` | 선택 |
+| `GOOGLE_TTS_API_KEY` | **Secret** | Google Cloud TTS 키 (부록 A-3) | 선택 |
+| `ANTHROPIC_MODEL` | Text | 기본 `claude-sonnet-5-5`. 비용을 줄이려면 `claude-haiku-5-5` | 권장 |
 | `TTS_PROVIDER` | Text | `google`(기본) · `hf`(무료 Hugging Face 음성, 부록 A-3b) · `openai` · `browser`(키 없이 기기 음성) | 선택 |
-| `HF_TTS_URL` | Text | `TTS_PROVIDER=hf`일 때 Space 주소. 예: `https://아이디-mr-note-tts.hf.space` | 선택 |
-| `HF_TTS_SECRET` | **Secret** | `TTS_PROVIDER=hf`일 때 Space의 `TTS_SECRET`과 같은 값 | 선택 |
 | `GOOGLE_TTS_VOICE` | Text | 기본 `ko-KR-Neural2-A` | 선택 |
-| `NCBI_API_KEY` | **Secret** | PubMed 키 (부록 A-4) | 선택 |
-| `NCBI_EMAIL` | Text | 본인 이메일 | 선택 |
-| `NAVER_CLIENT_ID` | Text | 네이버 Client ID (부록 A-5) | 선택 |
-| `NAVER_CLIENT_SECRET` | **Secret** | 네이버 Client Secret | 선택 |
-| `OPENAI_API_KEY` | **Secret** | `TTS_PROVIDER=openai`일 때만 | 선택 |
-| `MFDS_PERMIT_DETAIL_OP`, `HIRA_PRICE_OP` 등 | Text | data.go.kr 주소·오퍼레이션 이름이 기본값과 다를 때만 (부록 A-2의 표, 7단계) | 선택 |
+| `NCBI_API_KEY` | **Secret** | PubMed 키 (부록 A-4) | 권장 |
+| `NCBI_EMAIL` | Text | 본인 이메일 | 권장 |
+| `NAVER_CLIENT_ID` | Text | 네이버 Client ID (부록 A-5) | **필수** |
+| `NAVER_CLIENT_SECRET` | **Secret** | 네이버 Client Secret | **필수** |
 
 - `PAGES_URL`은 CORS 허용 주소로도 쓰입니다. 이 주소가 아닌 다른 사이트에서는 브라우저로 이 Worker를 호출할 수 없습니다.
 - `ACCESS_CODE`가 비어 있으면 Worker는 모든 요청을 거부합니다(안전한 기본값).
@@ -176,21 +172,8 @@ Claude Pro 구독에는 API 사용량이 포함되지 않습니다. API는 별�
 4. 키의 **API 제한**은 "Cloud Text-to-Speech API"만 허용합니다. **애플리케이션 제한은 "없음"**으로 둡니다. Worker가 서버에서 호출하므로 웹사이트 제한을 걸면 동작하지 않습니다.
 5. Cloudflare Secret `GOOGLE_TTS_API_KEY`에 붙여 넣습니다. 키가 없으면 브라우저 기기 음성으로 자동 전환됩니다.
 
-### A-3b. 무료 음성: Hugging Face Space + MeloTTS-Korean → `TTS_PROVIDER=hf`
 
-Google TTS 대신 쓰는 무료 방법입니다. 모델은 [myshell-ai/MeloTTS-Korean](https://huggingface.co/myshell-ai/MeloTTS-Korean)(MIT 라이선스, 상업적 사용 가능)이고, Hugging Face의 무료 CPU Space에서 돌립니다.
-
-1. https://huggingface.co 에 가입합니다. **New → Space**를 누르고 이름(예: `mr-note-tts`), SDK **Docker → Blank**, 하드웨어 **CPU basic (Free)**, 공개 범위 **Public**으로 만듭니다.
-2. Space의 **Files → Add file → Upload files**로 이 저장소 `hf-tts-space/` 폴더의 `Dockerfile`, `app.py`, `README.md` 3개를 올립니다(Space의 README를 덮어씀).
-3. Space **Settings → Variables and secrets → New secret**: 이름 `TTS_SECRET`, 값은 직접 정한 긴 문자열.
-4. 빌드가 끝나 **Running**이 되면(첫 빌드 10~20분) 주소는 `https://<HF아이디>-mr-note-tts.hf.space` 형식입니다. 브라우저로 열어 `{"ok":true,...}`가 보이면 정상입니다.
-5. Cloudflare에 `TTS_PROVIDER`=`hf`, `HF_TTS_URL`=Space 주소(Text), `HF_TTS_SECRET`=3번 값(**Secret**)을 넣고 Deploy합니다.
-
-- 무료 Space는 **48시간 동안 호출이 없으면 잠듭니다**. 깨어나는 데 몇 분 걸려 그 사이 첫 요청은 브라우저 음성으로 대체될 수 있습니다. 같은 문장은 Worker가 7일 캐시합니다.
-- 음성 1개(6~10문장) 생성에 CPU로 수십 초가 걸릴 수 있습니다.
-- Space 코드는 공개되지만 `TTS_SECRET`이 없으면 호출할 수 없습니다.
-
-### A-4. PubMed (선택) → `NCBI_API_KEY`
+### A-4. PubMed (권장) → `NCBI_API_KEY` (ClinicalTrials.gov-임상시험 등록 정보-는 API 키 없이 사용 가능)
 
 키가 없어도 동작합니다. https://account.ncbi.nlm.nih.gov → Account Settings → **API Key Management → Create**.
 
@@ -204,8 +187,9 @@ Google TTS 대신 쓰는 무료 방법입니다. 모델은 [myshell-ai/MeloTTS-K
 4. Application 이름은 영문·숫자·하이픈 20자 이내입니다(예: `mr-note-news`). **완료**를 누릅니다.
 5. Application 목록에서 **인증 정보**를 눌러 Client ID → `NAVER_CLIENT_ID`(Text), Client Secret → `NAVER_CLIENT_SECRET`(**Secret**)에 넣고 Deploy합니다.
 6. 화면의 **연결 점검**에서 "네이버 뉴스" 줄이 `OK`인지 확인합니다.
+7. **검색 API**는 일 최대 25,000건 호출; 월 775,000건 무료 호출 가능
 
-결과는 `worker.js`의 `WHITELIST`(식약처·심평원·복지부·주요 의약 전문지)만 표시합니다. 제품을 고르면 **제품명**과 **성분명**(예: 노바스크, 암로디핀) 두 검색어로 찾아 합칩니다. 키가 없으면 `news_snapshot.json`만 사용합니다.
+결과는 `worker.js`의 `WHITELIST`(식약처·심평원·복지부·주요 의약 전문지 등 18개 매체 사용)만 표시합니다. 제품을 고르면 **제품명**과 **성분명**(예: 노바스크, 암로디핀) 두 검색어로 찾아 합칩니다. 키가 없으면 `news_snapshot.json`만 사용합니다.
 
 - **최근 소식 카드**: 최신 3건을 항상 보여 줍니다. Claude 요약이 있으면 그 문장을, 없으면 기사 요약문(`기사 요약문` 칩)을 씁니다.
 - **뉴스 모음**: 카드 아래 "뉴스 모음 보기"를 펼치면 최근 90일 안의 기사를 최신순으로 최대 10건 보여 줍니다. 건수는 `worker.js`의 `NEWS_TOP`, `NEWS_LIST`로 바꿉니다.
@@ -244,7 +228,7 @@ Google TTS 대신 쓰는 무료 방법입니다. 모델은 [myshell-ai/MeloTTS-K
 
 ## 약가 정보 표 (약가인하 · 전체 모듈)
 
-제품을 고르고 모듈을 **약가인하**로 두면 "신규 근거" 자리에, **전체**로 두면 별도 카드로 약가 표가 나옵니다.
+제품을 고르고 모듈을 **약가정보**로 두면 "신규 근거" 자리에, **전체**로 두면 별도 카드로 약가 표가 나옵니다.
 
 - 출처: 심평원 약가목록조회(`getDgamtList`)의 **현재 적용 행**만(급여구분 `삭제`·상한금액 0 제외). 함량(품목)별로 한 줄씩.
 - 표시: 상한금액/규격, 급여구분, 적용 시작일, 전문/일반, 대체가능 구분, 보험코드.
